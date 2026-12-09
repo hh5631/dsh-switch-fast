@@ -15,7 +15,7 @@ function events() {
   return { addEventListener: (key, fn) => listeners.set(key, fn), removeEventListener: key => listeners.delete(key),
     dispatch: (key, event) => listeners.get(key)?.(event) }
 }
-function fixture(counts = { A: 150, B: 170, C: 150, D: 1000 }, { deferTransition = false } = {}) {
+function fixture(counts = { A: 150, B: 170, C: 150, D: 1000 }, { deferTransition = false, botShell = false } = {}) {
   class Stream {
     constructor(kind = 'session') { this.address = { kind } }
     follow(page, signal) { return { page, signal } }
@@ -29,7 +29,7 @@ function fixture(counts = { A: 150, B: 170, C: 150, D: 1000 }, { deferTransition
   const head = { kids: [], appendChild: el => head.kids.push(el) }
   document.head = head
   document.documentElement = {}
-  document.querySelector = selector => selector === '[data-conversation-content]' && panel.sessionId ? {
+  document.querySelector = selector => selector === 'style[data-dsh-bot="shell"]' && botShell ? {} : selector === '[data-conversation-content]' && panel.sessionId ? {
     getAttribute: key => key === 'data-conversation-session' ? panel.sessionId : undefined,
     querySelector: inner => inner === '[data-chat-flow]' ? {
       // 宿主先挂载空 flow，再异步补消息节点。
@@ -109,6 +109,17 @@ test('shrinks open and ordinary older pages without changing jump, repair or sub
   f.stop()
   assert.equal(stream.readPage(earlier).page, earlier)
   assert.equal(stream.follow(standard, signal).page, standard)
+})
+
+test('DS Bot switches without capturing or waiting on the old frame', () => {
+  const f = fixture(undefined, { botShell: true })
+  f.select('A')
+  f.select('B')
+  f.select('C')
+  assert.equal(f.transitions.length, 0)
+  assert.equal(f.observers.length, 0)
+  assert.equal(new f.Stream().follow(standard).page.maxMessages, 24)
+  f.stop()
 })
 
 test('cross-fades a session switch only once the new session really has messages', async () => {
